@@ -1,0 +1,18 @@
+# IRIS AI backend (Python 3.12). Exact versions verified on Windows 11 x64, 2026-12-02.
+cactus-compute==4.3.1
+paradee @ git+https://github.com/sahilmahendrakar/paradee@2de547e45da92840a636c499eb0782e988be1e47
+onnxruntime==1.32.0
+google-genai==3.6.1
+h2
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+websockets==17.4
+numpy==2.5.5
+soxr==1.2.0
+python-dotenv
+huggingface_hub
+pydantic>=2
+psutil
+# tests / benchmark
+pytest
+pytest-asyncio

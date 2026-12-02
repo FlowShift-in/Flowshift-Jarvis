@@ -1,13 +1,14 @@
 {
   "name": "flowshift-jarvis",
+  "private": true,
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "IRIS AI - real-time voice assistant (Python backend + React frontend)",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs"
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs --prod",
+    "build": "npm --prefix frontend run build",
+    "test": "powershell -ExecutionPolicy Bypass -File scripts/test.ps1",
+    "install:all": "powershell -ExecutionPolicy Bypass -File scripts/install.ps1"
+  }
 }

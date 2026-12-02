@@ -1,0 +1,61 @@
+# ---------------------------------------------------------------- secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+service-account*.json
+
+# ---------------------------------------------------------------- Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------- Node / frontend
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------------------------------------------------------------- models and runtime data (downloaded by scripts/install.ps1)
+models/
+.cache/
+*.onnx
+*.cact
+*.gguf
+*.safetensors
+*.bin
+
+# ---------------------------------------------------------------- local scratch, logs, benchmark run output
+backend/scratch/
+*.log
+logs/
+tmp/
+temp/
+
+# ---------------------------------------------------------------- editors, OS, local tool settings
+.claude/
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini

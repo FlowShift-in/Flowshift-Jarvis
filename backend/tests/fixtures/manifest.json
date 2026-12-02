@@ -1,0 +1,118 @@
+{
+  "hello": {
+    "text": "Hello, how are you?",
+    "source": "paradee"
+  },
+  "long": {
+    "text": "Can you explain in simple terms how a refrigerator keeps food cold, and why it needs electricity to do that?",
+    "source": "paradee"
+  },
+  "midpause": {
+    "text": "What is the capital of Australia?",
+    "source": "paradee"
+  },
+  "changed": {
+    "text": "What is the weather like in actually, tell me a joke instead.",
+    "source": "paradee"
+  },
+  "door": {
+    "text": "Open the door. Actually, don't open it.",
+    "source": "paradee"
+  },
+  "time": {
+    "text": "What time is it in Tokyo right now?",
+    "source": "paradee"
+  },
+  "joke": {
+    "text": "Tell me a short joke about computers.",
+    "source": "paradee"
+  },
+  "q_france": {
+    "text": "What is the capital of France?",
+    "source": "paradee"
+  },
+  "q_leap": {
+    "text": "How many days are there in a leap year?",
+    "source": "paradee"
+  },
+  "q_sleep": {
+    "text": "Give me one tip for better sleep.",
+    "source": "paradee"
+  },
+  "q_climate": {
+    "text": "What is the difference between weather and climate?",
+    "source": "paradee"
+  },
+  "q_book": {
+    "text": "Can you recommend a good book about space?",
+    "source": "paradee"
+  },
+  "q_spanish": {
+    "text": "How do you say good morning in Spanish?",
+    "source": "paradee"
+  },
+  "q_add": {
+    "text": "What is two plus two?",
+    "source": "paradee"
+  },
+  "q_romeo": {
+    "text": "Who wrote Romeo and Juliet?",
+    "source": "paradee"
+  },
+  "q_octopus": {
+    "text": "Tell me something interesting about octopuses.",
+    "source": "paradee"
+  },
+  "q_egg": {
+    "text": "How long should I boil an egg?",
+    "source": "paradee"
+  },
+  "q_thanks": {
+    "text": "Thanks, that was helpful.",
+    "source": "paradee"
+  },
+  "q_dinner": {
+    "text": "What should I cook for dinner tonight?",
+    "source": "paradee"
+  },
+  "q_light": {
+    "text": "How fast does light travel?",
+    "source": "paradee"
+  },
+  "q_python": {
+    "text": "What is Python used for?",
+    "source": "paradee"
+  },
+  "hindi": {
+    "text": "आज मौसम कैसा है?",
+    "source": "paradee"
+  },
+  "hindi_joke": {
+    "text": "मुझे एक चुटकुला सुनाओ।",
+    "source": "paradee"
+  },
+  "hinglish_weather": {
+    "text": "कल का weather कैसा रहेगा?",
+    "source": "paradee"
+  },
+  "hinglish": {
+    "text": "मुझे एक अच्छी movie suggest करो।",
+    "source": "paradee"
+  },
+  "sapi_hello": {
+    "text": "Hello, how are you?",
+    "source": "windows-sapi"
+  },
+  "sapi_photosynthesis": {
+    "text": "Explain photosynthesis in one sentence.",
+    "source": "windows-sapi"
+  },
+  "sapi_name": {
+    "text": "What is your name?",
+    "source": "windows-sapi"
+  },
+  "sapi_math": {
+    "text": "What is twelve times eight?",
+    "source": "windows-sapi"
+  }
+}
