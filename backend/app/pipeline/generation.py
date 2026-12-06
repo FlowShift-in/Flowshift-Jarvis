@@ -18,6 +18,7 @@ from typing import Awaitable, Callable, Optional
 from ..llm.base import ChatMessage
 from ..llm.gemini import LLMError
 from ..metrics.latency import now
+from ..tool_calling.schema import ToolCall
 from ..tts.segmenter import Phrase, PhraseSegmenter
 from .playback import AudioQueueManager, PlaybackGate, encode_audio_frame
 
@@ -47,6 +48,7 @@ class GenContext:
     send_bytes: Callable[[bytes], Awaitable[None]]
     audio_queue: AudioQueueManager
     on_finished: Callable[["Generation"], None]
+    on_tool_call: Optional[Callable[["Generation", ToolCall], Awaitable[str]]] = None
     voice: str = "af_heart"
     speed: float = 1.0
 
@@ -62,6 +64,7 @@ class Generation:
     speculative: bool
     trigger: str = "final"
     reply: Callable[[], Awaitable[str]] | None = None
+    is_tool: bool = False
     # state
     released: bool = False
     cancelled: bool = False
@@ -167,18 +170,38 @@ class Generation:
     async def _reader(self, deltas: asyncio.Queue) -> None:
         try:
             if self.reply is not None:
+                self.is_tool = True
                 await self._released_evt.wait()
                 reply = await self.reply()
                 self.t_first_token = now()
                 await deltas.put(("d", reply))
                 await deltas.put(("end", None))
                 return
-            async for d in self.ctx.llm.stream(self.history, self.request_text):
+            stream = (self.ctx.llm.stream_with_tools(self.history, self.request_text)
+                      if self.ctx.on_tool_call is not None and hasattr(self.ctx.llm, "stream_with_tools")
+                      else self.ctx.llm.stream(self.history, self.request_text))
+            pending_tool: ToolCall | None = None
+            async for d in stream:
                 if self.cancelled:
                     return
                 if self.t_first_token is None:
                     self.t_first_token = now()
+                if isinstance(d, ToolCall):
+                    pending_tool = d
+                    break
                 await deltas.put(("d", d))
+            if pending_tool is not None:
+                self.is_tool = True
+                await deltas.put(("hold", None))
+                await self._released_evt.wait()
+                if self.cancelled:
+                    return
+                reply = await self.ctx.on_tool_call(self, pending_tool)
+                if self.cancelled:
+                    return
+                if self.text and not self.text[-1].isspace():
+                    reply = " " + reply
+                await deltas.put(("d", reply))
             await deltas.put(("end", None))
         except asyncio.CancelledError:
             raise
@@ -203,7 +226,9 @@ class Generation:
                         for p in seg.flush_stale():
                             await self._put_phrase(phrases, p)
                         continue
-                if kind == "d":
+                if kind == "hold":
+                    first = False
+                elif kind == "d":
                     first = False
                     self.text += val
                     if self.released:

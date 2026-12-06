@@ -173,7 +173,8 @@ class SessionManager:
 
     def _ctx(self) -> GenContext:
         return GenContext(self.session_id, self.engines.llm, self.engines.tts, self.send, self._send_bytes,
-                          self.audio_queue, self._on_generation_finished, self.cfg.voice, self.cfg.speed)
+                          self.audio_queue, self._on_generation_finished, self._run_tool,
+                          self.cfg.voice, self.cfg.speed)
 
     # ================================================================ state
     def compute_state(self) -> State:
@@ -257,7 +258,7 @@ class SessionManager:
         await self.publish_state(force=True)
 
     async def clear_conversation(self) -> None:
-        if self.active is not None and self.active.reply is not None:
+        if self.active is not None and (self.active.reply is not None or self.active.is_tool):
             await self.active.cancel("conversation_cleared")
             self.active = None
         self.history.clear()
@@ -424,7 +425,7 @@ class SessionManager:
                 self.finalize_task.cancel()
             self.finalizing = None
             await self._cancel_candidate("continuation")
-        elif a is not None and a.reply is None and not a.cancelled and self.last_turn is not None and a.turn_id == self.last_turn.turn_id and (
+        elif a is not None and a.reply is None and not a.is_tool and not a.cancelled and self.last_turn is not None and a.turn_id == self.last_turn.turn_id and (
                 a.audible_at is None or (now() - a.audible_at) * 1000 < self.settings.continuation_merge_ms):
             merge_from = self.last_turn
             if a.audible_at is not None:
@@ -633,6 +634,7 @@ class SessionManager:
         g = Generation(self._ctx(), self.gen_counter, u.turn_id, u.revisions, text, self._history_for_llm(),
                        speculative, trigger)
         if call is not None:
+            g.is_tool = True
             g.reply = lambda: self._run_tool(g, call)
         else:
             self.metrics.llm_requests += 1

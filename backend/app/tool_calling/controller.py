@@ -159,14 +159,19 @@ async def _news(client: httpx.AsyncClient, topic: str) -> ToolResult:
 
 
 async def _youtube(query: str, open_browser: bool) -> ToolResult:
-    url = "https://www.google.com/search?" + urlencode({"q": f"site:youtube.com {query}"})
+    cleaned = query.strip()
+    url = ("https://www.google.com/search?" + urlencode({"q": f"site:youtube.com {cleaned}"})
+           if cleaned else "https://www.youtube.com/")
     opened = False
     if open_browser:
         try:
             opened = await asyncio.to_thread(webbrowser.open, url, new=2)
         except (OSError, webbrowser.Error):
             log.warning("Could not open the default browser")
-    speech = "I opened the search results in your browser." if opened else "Your YouTube search is ready to open."
+    if cleaned:
+        speech = "I opened the search results in your browser." if opened else "Your YouTube search is ready to open."
+    else:
+        speech = "I opened YouTube in your browser." if opened else "YouTube is ready to open."
     return ToolResult(speech, YouTube(url=url, opened=opened))
 
 

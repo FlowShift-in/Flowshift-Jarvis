@@ -7,6 +7,7 @@ import pytest
 from app.config import Settings
 from app.llm.base import ChatMessage
 from app.llm.gemini import GeminiStreamingAdapter, LLMError
+from app.tool_calling.schema import ToolCall
 
 S = Settings()
 pytestmark = pytest.mark.skipif(not S.gemini_api_key, reason="GEMINI_API_KEY not set")
@@ -82,3 +83,21 @@ async def test_invalid_model_is_a_clear_error():
     with pytest.raises(LLMError, match="not available"):
         await a.start()
     await a.close()
+
+
+async def test_tool_schema_triggers_tools_and_skips_general_questions():
+    a = await _adapter()
+    try:
+        items_w = [x async for x in a.stream_with_tools([], "Can you show me the weather report in Pune today?")]
+        assert any(isinstance(x, ToolCall) and x.name == "weather" and "pune" in x.query.lower() for x in items_w), items_w
+
+        items_n = [x async for x in a.stream_with_tools([], "Give me the latest news report about space.")]
+        assert any(isinstance(x, ToolCall) and x.name == "news" for x in items_n), items_n
+
+        items_y = [x async for x in a.stream_with_tools([], "Search on YouTube for Python tutorial.")]
+        assert any(isinstance(x, ToolCall) and x.name == "youtube" and "python" in x.query.lower() for x in items_y), items_y
+
+        items_q = [x async for x in a.stream_with_tools([], "What is the difference between weather and climate?")]
+        assert all(isinstance(x, str) for x in items_q) and "".join(items_q).strip(), items_q
+    finally:
+        await a.close()

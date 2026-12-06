@@ -10,19 +10,34 @@ import pytest
 from app.config import Settings
 from app.session.manager import SessionManager, Snapshot, Utterance
 from app.tool_calling.controller import _news, _weather, run_tool
-from app.tool_calling.schema import News, ToolCall, ToolResult
+from app.tool_calling.schema import TOOL_SCHEMAS, News, ToolCall, ToolResult, parse_tool_call
 from app.tool_calling.tool import find_tool
 
 
 @pytest.mark.parametrize(("speech", "tool", "query"), [
     ("Iris, what's the weather in Mumbai?", "weather", "Mumbai"),
+    ("Iris, show me the weather report for Mumbai", "weather", "Mumbai"),
+    ("Hi Iris, what is the weather report in Delhi today?", "weather", "Delhi"),
     ("Yrus what is the weather in London", "weather", "London"),
     ("Iris search Python tutorial on YouTube", "youtube", "Python tutorial"),
+    ("Search on YouTube for Python tutorial", "youtube", "Python tutorial"),
+    ("Okay Iris, YouTube search lofi beats", "youtube", "lofi beats"),
+    ("Play relaxing music on YouTube", "youtube", "relaxing music"),
     ("Could you show me the latest news about space?", "news", "space"),
+    ("Show me the news report", "news", ""),
+    ("Tell me the latest news report about AI", "news", "AI"),
     ("Show me the latest news", "news", ""),
 ])
 def test_voice_command_arguments(speech, tool, query):
     assert find_tool(speech) == ToolCall(name=tool, query=query)
+
+
+def test_tool_schema_parsing():
+    assert {s["name"] for s in TOOL_SCHEMAS} == {"weather", "news", "youtube"}
+    assert parse_tool_call("weather", {"query": "  Pune  "}) == ToolCall(name="weather", query="Pune")
+    assert parse_tool_call("news", None) == ToolCall(name="news", query="")
+    assert len(parse_tool_call("youtube", {"query": "x" * 300}).query) == 160
+    assert parse_tool_call("unknown", {"query": "abc"}) is None
 
 
 def test_regular_questions_do_not_trigger_tools():
@@ -116,5 +131,95 @@ async def test_finalized_command_runs_once_and_returns_a_popup(monkeypatch):
         assert names.index("stt.final") < names.index("tool.started") < names.index("tool.completed")
         assert [event["text"] for event in events if event["type"] == "llm.completed"] == ["I found these headlines."]
         assert tts.synthesize.await_args.args[0] == "I found these headlines."
+    finally:
+        await session.close()
+
+
+async def test_llm_emitted_tool_call_waits_for_release_and_shows_popup(monkeypatch):
+    run = AsyncMock(return_value=ToolResult("It's 28 degrees Celsius in Pune.", News(source="google", articles=[])))
+    monkeypatch.setattr("app.session.manager.run_tool", run)
+    events = []
+    completed = asyncio.Event()
+
+    async def send(event):
+        events.append(event)
+        if event["type"] == "tts.done":
+            completed.set()
+
+    async def send_audio(_):
+        pass
+
+    class ToolEmittingLLM:
+        async def stream(self, history, user_text):
+            yield "unused"
+
+        async def stream_with_tools(self, history, user_text):
+            yield ToolCall(name="weather", query="Pune")
+
+        def stop_keepalive(self):
+            pass
+
+    tts = SimpleNamespace(synthesize=AsyncMock(return_value=SimpleNamespace(
+        audio=np.zeros(240, dtype=np.float32), speech_samples=240, synth_ms=1,
+    )))
+    session = SessionManager(SimpleNamespace(llm=ToolEmittingLLM(), tts=tts, vad=None, stt=None),
+                             Settings(), send, send_audio)
+    phrase = "Is it going to rain in Pune today?"
+    turn = Utterance(1, 0, None, snapshot=Snapshot(phrase, "en", 0, 0))
+    try:
+        # Speculative candidate gets a ToolCall from LLM, but must NOT run until released.
+        await session._start_candidate(turn, phrase, "pause")
+        await asyncio.sleep(0.05)
+        run.assert_not_called()
+        assert not [e for e in events if e["type"] == "tool.started"]
+
+        # Finalizing validates the speculative candidate and releases it -> tool runs and popup events fire.
+        session.finalizing = turn
+        await session._finalize(turn)
+        await asyncio.wait_for(completed.wait(), timeout=2)
+        run.assert_awaited_once_with(ToolCall(name="weather", query="Pune"), open_browser=False)
+        names = [event["type"] for event in events]
+        assert names.index("playback.release") < names.index("tool.started") < names.index("tool.completed")
+        assert [event["text"] for event in events if event["type"] == "llm.completed"] == [
+            "It's 28 degrees Celsius in Pune."
+        ]
+    finally:
+        await session.close()
+
+
+async def test_cancelled_speculative_tool_call_never_executes(monkeypatch):
+    run = AsyncMock()
+    monkeypatch.setattr("app.session.manager.run_tool", run)
+    events = []
+
+    async def send(event):
+        events.append(event)
+
+    async def send_audio(_):
+        pass
+
+    class ToolEmittingLLM:
+        async def stream(self, history, user_text):
+            yield "unused"
+
+        async def stream_with_tools(self, history, user_text):
+            yield ToolCall(name="youtube", query="Python")
+
+        def stop_keepalive(self):
+            pass
+
+    tts = SimpleNamespace(synthesize=AsyncMock(return_value=SimpleNamespace(
+        audio=np.zeros(240, dtype=np.float32), speech_samples=240, synth_ms=1,
+    )))
+    session = SessionManager(SimpleNamespace(llm=ToolEmittingLLM(), tts=tts, vad=None, stt=None),
+                             Settings(), send, send_audio)
+    turn = Utterance(1, 0, None, snapshot=Snapshot("play python on", "en", 0, 0))
+    try:
+        await session._start_candidate(turn, "open youtube python", "pause")
+        await asyncio.sleep(0.05)
+        await session._cancel_candidate("speech_resumed")
+        await asyncio.sleep(0.05)
+        run.assert_not_called()
+        assert not [e for e in events if e["type"] in ("tool.started", "tool.completed")]
     finally:
         await session.close()

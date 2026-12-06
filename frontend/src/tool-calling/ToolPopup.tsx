@@ -102,7 +102,7 @@ function NewsReport({ news, query }: { news: News; query: string }) {
 function YouTubeReport({ result, query }: { result: YouTube; query: string }) {
   return (
     <div className="tool-youtube">
-      <h3>{query}</h3>
+      <h3>{query || "YouTube"}</h3>
       <p className="tool-message">{result.opened ? "Opened in your default browser." : "Your search is ready."}</p>
       <a href={result.url} target="_blank" rel="noreferrer">Open search results <ArrowUpRight size={16} aria-hidden="true" /></a>
     </div>

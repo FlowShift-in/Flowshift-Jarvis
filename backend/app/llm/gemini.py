@@ -21,10 +21,22 @@ from google import genai
 from google.genai import types
 
 from ..config import GEMINI_PREFERENCE
+from ..tool_calling.schema import TOOL_SCHEMAS, ToolCall, parse_tool_call
 from .base import ChatMessage
-from .prompts import SYSTEM_INSTRUCTION, TECH_NOTE
+from .prompts import SYSTEM_INSTRUCTION, TECH_NOTE, TOOL_INSTRUCTION
 
 log = logging.getLogger("iris.llm")
+
+
+def _gemini_tools() -> list[types.Tool]:
+    return [types.Tool(function_declarations=[
+        types.FunctionDeclaration(
+            name=spec["name"],
+            description=spec["description"],
+            parameters_json_schema=spec["parameters"],
+        )
+        for spec in TOOL_SCHEMAS
+    ])]
 
 
 class LLMError(RuntimeError):
@@ -46,6 +58,7 @@ class GeminiStreamingAdapter:
         self.temperature = temperature
         self.client: Optional[genai.Client] = None
         self._config: Optional[types.GenerateContentConfig] = None
+        self._tool_config: Optional[types.GenerateContentConfig] = None
         self._keepalive: Optional[asyncio.Task] = None
         self.available_models: list[str] = []
         self.skipped: list[str] = []
@@ -83,6 +96,7 @@ class GeminiStreamingAdapter:
             self.model = cand
             for level in (types.ThinkingLevel.MINIMAL, types.ThinkingLevel.LOW):
                 self._config = self._build_config(level)
+                self._tool_config = self._build_config(level, with_tools=True)
                 try:
                     self.warm_ms = await self.warm_up()
                     return
@@ -106,16 +120,20 @@ class GeminiStreamingAdapter:
         self.available_models = names
         return names
 
-    def _build_config(self, level=None) -> types.GenerateContentConfig:
+    def _build_config(self, level=None, *, with_tools: bool = False) -> types.GenerateContentConfig:
         if self.model.startswith("gemini-2"):
             thinking = types.ThinkingConfig(thinking_budget=self.thinking_budget)
         else:
             thinking = types.ThinkingConfig(thinking_level=level or types.ThinkingLevel.MINIMAL)
+        instruction = SYSTEM_INSTRUCTION + "\n\n" + TECH_NOTE.format(model=self.model)
+        if with_tools:
+            instruction += "\n\n" + TOOL_INSTRUCTION
         return types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION + "\n\n" + TECH_NOTE.format(model=self.model),
+            system_instruction=instruction,
             max_output_tokens=self.max_output_tokens,
             temperature=self.temperature,
             thinking_config=thinking,
+            tools=_gemini_tools() if with_tools else None,
         )
 
     async def warm_up(self) -> float:
@@ -165,19 +183,37 @@ class GeminiStreamingAdapter:
         return out
 
     async def stream(self, history: list[ChatMessage], user_text: str) -> AsyncIterator[str]:
-        if self.client is None or self._config is None:
+        async for item in self._stream_chunks(history, user_text, config=self._config):
+            if isinstance(item, str):
+                yield item
+
+    async def stream_with_tools(self, history: list[ChatMessage], user_text: str) -> AsyncIterator[str | ToolCall]:
+        config = self._tool_config or self._config
+        async for item in self._stream_chunks(history, user_text, config=config):
+            yield item
+
+    async def _stream_chunks(
+        self, history: list[ChatMessage], user_text: str, *, config: Optional[types.GenerateContentConfig]
+    ) -> AsyncIterator[str | ToolCall]:
+        if self.client is None or config is None:
             raise LLMError("Gemini client is not initialised")
         try:
             it = await self.client.aio.models.generate_content_stream(
-                model=self.model, contents=self._contents(history, user_text), config=self._config)
+                model=self.model, contents=self._contents(history, user_text), config=config)
             async for chunk in it:
-                text = None
-                try:
-                    text = chunk.text
-                except Exception:  # noqa: BLE001 - non-text parts
-                    text = None
-                if text:
-                    yield text
+                for cand in getattr(chunk, "candidates", None) or ():
+                    content = getattr(cand, "content", None)
+                    for part in getattr(content, "parts", None) or ():
+                        if getattr(part, "thought", False):
+                            continue
+                        fc = getattr(part, "function_call", None)
+                        if fc is not None:
+                            if call := parse_tool_call(getattr(fc, "name", None), getattr(fc, "args", None)):
+                                yield call
+                                return
+                        text = getattr(part, "text", None)
+                        if text:
+                            yield text
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001

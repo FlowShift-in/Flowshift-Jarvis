@@ -33,7 +33,7 @@ async def handle(ws: WebSocket, engines: Engines, settings: Settings) -> None:
     if origin is not None and origin not in settings.allowed_origins:
         await ws.close(code=4403, reason="origin not allowed")
         return
-    loopback = {"127.0.0.1", "::1", "localhost"}
+    loopback = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"}
     open_browser = (origin is not None and urlsplit(origin).hostname in loopback
                     and ws.client is not None and ws.client.host in loopback)
     await ws.accept()
