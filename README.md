@@ -68,16 +68,11 @@ voice. She answers Hindi questions in English.
 
 ### Voice tools
 
-* **“Iris, what's the weather in Mumbai?”** opens current conditions and a five-day forecast. Say the city
-  and its country or region when the name is ambiguous. Weather data comes from [Open-Meteo](https://open-meteo.com/).
-* **“Iris, search Python tutorial on YouTube.”** opens Google results filtered to YouTube in the default
-  browser when Iris runs locally. The result panel also has a link to the search.
-* **“Iris, show me news about space.”** opens a headline popup with links to the stories. Say **“Show me
-  the latest news”** for a general roundup. Headlines come from [GDELT](https://www.gdeltproject.org/) or
-  [Google News](https://news.google.com/) when GDELT is unavailable or has no matches.
+* **“Iris, what's the weather in Mumbai?”** (or **“Show me the weather report for Mumbai”**) opens current conditions and a five-day forecast popup. Say the city and its country or region when the name is ambiguous. Weather data comes from [Open-Meteo](https://open-meteo.com/).
+* **“Iris, search Python tutorial on YouTube.”** (or **“Search on YouTube for …”**, **“Play … on YouTube”**) opens Google results filtered to YouTube in the default browser when Iris runs locally, and displays a result popup with a direct link.
+* **“Iris, show me news about space.”** (or **“Show me the news report”**) opens a headline popup with links to the stories. Say **“Show me the latest news”** for a general roundup. Headlines come from [GDELT](https://www.gdeltproject.org/) or [Google News](https://news.google.com/) when GDELT is unavailable or has no matches.
 
-These English commands run after Iris finalizes the transcript. The tools need internet access and use
-keyless providers. Open-Meteo's free API is for non-commercial use.
+Direct English commands match immediately without an LLM round-trip, while natural-language, Hindi, and Hinglish requests are routed through Gemini function calling using the `weather`, `news`, and `youtube` tool schemas. Tool execution only happens after Iris finalizes and releases the turn (never on speculative speech). The tools need internet access and use keyless providers; Open-Meteo's free API is for non-commercial use.
 
 ## Privacy
 * Microphone audio is processed in memory on your machine and never recorded to disk.
@@ -116,17 +111,157 @@ The benchmark starts a fresh server, measures cold start, and runs 56 real turns
 barge-in every 10th turn) through the real WebSocket with real Gemini. It writes
 `docs\benchmark-results.json`.
 
-## Project layout
+## Project Structure
+
 ```
 Flowshift Jarvis/
-  backend/app/      FastAPI app: audio, vad, stt, llm, tts, speculation, pipeline, session, metrics, websocket
-    tool_calling/   Voice command matching, schemas and provider controller
-  backend/tests/    unit, real-model pipeline, WebSocket, live Gemini tests, recorded fixtures
-  frontend/         React + TypeScript + Vite + Tailwind + Framer Motion + Three.js, AudioWorklets in public/worklets
-    src/tool-calling/  Tool event schemas, popup controller and result views
-  scripts/          install.ps1, start.ps1, test.ps1, download_models.py, benchmark.py, make_fixtures.py
-  docs/             ARCHITECTURE.md, BENCHMARK.md, benchmark-results.json
-  models/           downloaded models (git-ignored)
+├── backend
+│   ├── app
+│   │   ├── audio
+│   │   │   ├── __init__.py
+│   │   │   └── capture.py
+│   │   ├── llm
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── gemini.py
+│   │   │   └── prompts.py
+│   │   ├── metrics
+│   │   │   ├── __init__.py
+│   │   │   └── latency.py
+│   │   ├── pipeline
+│   │   │   ├── __init__.py
+│   │   │   ├── generation.py
+│   │   │   └── playback.py
+│   │   ├── session
+│   │   │   ├── __init__.py
+│   │   │   └── manager.py
+│   │   ├── speculation
+│   │   │   ├── __init__.py
+│   │   │   ├── manager.py
+│   │   │   └── text.py
+│   │   ├── stt
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── shruti.py
+│   │   │   └── stability.py
+│   │   ├── tool_calling
+│   │   │   ├── __init__.py
+│   │   │   ├── controller.py
+│   │   │   ├── schema.py
+│   │   │   └── tool.py
+│   │   ├── tts
+│   │   │   ├── __init__.py
+│   │   │   ├── paradee_tts.py
+│   │   │   └── segmenter.py
+│   │   ├── vad
+│   │   │   ├── __init__.py
+│   │   │   └── silero.py
+│   │   ├── websocket
+│   │   │   ├── __init__.py
+│   │   │   ├── handler.py
+│   │   │   └── protocol.py
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── engines.py
+│   │   └── main.py
+│   ├── tests
+│   │   ├── fixtures
+│   │   │   ├── changed.wav
+│   │   │   ├── door.wav
+│   │   │   ├── hello.wav
+│   │   │   ├── hindi_joke.wav
+│   │   │   ├── hindi.wav
+│   │   │   ├── hinglish_weather.wav
+│   │   │   ├── hinglish.wav
+│   │   │   ├── joke.wav
+│   │   │   ├── long.wav
+│   │   │   ├── manifest.json
+│   │   │   ├── midpause.wav
+│   │   │   ├── q_add.wav
+│   │   │   ├── q_book.wav
+│   │   │   ├── q_climate.wav
+│   │   │   ├── q_dinner.wav
+│   │   │   ├── q_egg.wav
+│   │   │   ├── q_france.wav
+│   │   │   ├── q_leap.wav
+│   │   │   ├── q_light.wav
+│   │   │   ├── q_octopus.wav
+│   │   │   ├── q_python.wav
+│   │   │   ├── q_romeo.wav
+│   │   │   ├── q_sleep.wav
+│   │   │   ├── q_spanish.wav
+│   │   │   ├── q_thanks.wav
+│   │   │   ├── sapi_hello.wav
+│   │   │   ├── sapi_math.wav
+│   │   │   ├── sapi_name.wav
+│   │   │   ├── sapi_photosynthesis.wav
+│   │   │   └── time.wav
+│   │   ├── __init__.py
+│   │   ├── conftest.py
+│   │   ├── harness.py
+│   │   ├── stub_llm.py
+│   │   ├── test_gemini_live.py
+│   │   ├── test_pipeline.py
+│   │   ├── test_tools.py
+│   │   ├── test_units.py
+│   │   └── test_websocket.py
+│   ├── pytest.ini
+│   └── requirements.txt
+├── docs
+│   ├── ARCHITECTURE.md
+│   ├── benchmark-results.json
+│   └── BENCHMARK.md
+├── frontend
+│   ├── public
+│   │   ├── worklets
+│   │   │   ├── capture-processor.js
+│   │   │   └── playback-processor.js
+│   │   └── favicon.svg
+│   ├── src
+│   │   ├── audio
+│   │   │   ├── AudioEngine.ts
+│   │   │   └── resample.ts
+│   │   ├── components
+│   │   │   ├── Controls.tsx
+│   │   │   ├── ConversationPanel.tsx
+│   │   │   ├── DiagnosticsPanel.tsx
+│   │   │   ├── Header.tsx
+│   │   │   ├── SettingsPanel.tsx
+│   │   │   └── StatusBlock.tsx
+│   │   ├── hooks
+│   │   │   ├── useIris.ts
+│   │   │   └── useSettings.ts
+│   │   ├── services
+│   │   │   └── socket.ts
+│   │   ├── tool-calling
+│   │   │   ├── controller.ts
+│   │   │   ├── schema.ts
+│   │   │   ├── tool-popup.css
+│   │   │   ├── tool.ts
+│   │   │   └── ToolPopup.tsx
+│   │   ├── types
+│   │   │   └── protocol.ts
+│   │   ├── visualization
+│   │   │   └── NeuralOrb.tsx
+│   │   ├── App.tsx
+│   │   ├── index.css
+│   │   └── main.tsx
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vite.config.ts
+├── scripts
+│   ├── benchmark.py
+│   ├── dev.mjs
+│   ├── download_models.py
+│   ├── install.ps1
+│   ├── make_fixtures.py
+│   ├── start.ps1
+│   └── test.ps1
+├── .env.example
+├── package.json
+└── README.md
 ```
 
 ## Troubleshooting
