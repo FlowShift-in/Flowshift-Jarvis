@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioEngine, MicrophoneError, type PlaybackEvent } from "../audio/AudioEngine";
 import { IrisSocket, type ConnectionState } from "../services/socket";
+import { updateToolPanel, type ToolEvent, type ToolPanel } from "../tool-calling/tool";
 import type { ChatMessage, Flags, IrisState, MetricsSummary, ServerEvent, SystemStatus } from "../types/protocol";
 import { sessionConfig, type UiSettings } from "./useSettings";
 
@@ -26,6 +27,7 @@ export function useIris(settings: UiSettings) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [metrics, setMetrics] = useState<MetricsSummary | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [toolPanel, setToolPanel] = useState<ToolPanel | null>(null);
   const [clientStats, setClientStats] = useState({ underruns: 0, droppedChunks: 0, bufferedMs: 0, rttMs: null as number | null });
 
   const socketRef = useRef<IrisSocket | null>(null);
@@ -39,6 +41,7 @@ export function useIris(settings: UiSettings) {
   settingsRef.current = settings;
 
   const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ id: ++msgId, kind, text }), []);
+  const dismissTool = useCallback(() => setToolPanel(null), []);
 
   // -------------------------------------------------------------- playback -> server reports
   const onPlayback = useCallback((e: PlaybackEvent) => {
@@ -130,7 +133,13 @@ export function useIris(settings: UiSettings) {
         break;
       case "playback.cancel":
         audio?.cancel(ev.gen_id!);
+        setToolPanel((panel) => panel?.gen_id === ev.gen_id && panel?.status === "loading" ? null : panel);
         if (!audibleGens.current.has(ev.gen_id!)) setMessages((m) => m.filter((x) => x.genId !== ev.gen_id));
+        break;
+      case "tool.started":
+      case "tool.completed":
+      case "tool.failed":
+        if (sessionActiveRef.current) setToolPanel((panel) => updateToolPanel(panel, ev as unknown as ToolEvent));
         break;
       case "response.interrupted":
         setMessages((m) => m.map((x) => (x.genId === ev.gen_id ? { ...x, text: (ev.heard as string) || "", status: "interrupted" } : x)));
@@ -142,6 +151,7 @@ export function useIris(settings: UiSettings) {
         setMessages([]);
         setLive(null);
         setMetrics(null);
+        setToolPanel(null);
         break;
       case "error": {
         const code = ev.code as string;
@@ -172,6 +182,7 @@ export function useIris(settings: UiSettings) {
         setSessionActive(false);
         audioRef.current?.stop();
         setLive(null);
+        setToolPanel((panel) => panel?.status === "loading" ? null : panel);
         notify("error", "Connection to Iris was lost. The session was stopped.");
       }
       if (s === "failed" && detail) notify("error", detail);
@@ -232,6 +243,7 @@ export function useIris(settings: UiSettings) {
     setStarting(false);
     audioRef.current?.stop();
     setLive(null);
+    setToolPanel((panel) => panel?.status === "loading" ? null : panel);
     setMessages((m) => m.map((x) => (x.status === "streaming" ? { ...x, status: "interrupted" } : x)));
   }, []);
 
@@ -265,7 +277,7 @@ export function useIris(settings: UiSettings) {
   }, [connection, system, sessionActive, muted, serverState]);
 
   return {
-    connection, system, displayState, flags, sessionActive, starting, muted, live, messages, metrics, notice,
+    connection, system, displayState, flags, sessionActive, starting, muted, live, messages, metrics, notice, toolPanel, dismissTool,
     clientStats, audioRef, start, stop, toggleMute, clearConversation, retryConnection, retryLlm,
     dismissNotice: () => setNotice(null),
   };

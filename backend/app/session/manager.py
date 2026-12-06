@@ -39,6 +39,9 @@ from ..speculation.manager import SpeculativeResponseManager
 from ..speculation.text import completeness, normalize_words
 from ..stt.base import StreamUpdate
 from ..stt.stability import TranscriptStabilityManager
+from ..tool_calling.controller import ToolError, run_tool
+from ..tool_calling.schema import ToolCall
+from ..tool_calling.tool import find_tool
 from ..tts.paradee_tts import FEMALE_VOICES
 
 log = logging.getLogger("iris.session")
@@ -119,8 +122,10 @@ class SessionConfig:
 
 class SessionManager:
     def __init__(self, engines: Engines, settings: Settings,
-                 send_json: Callable[[dict], Awaitable[None]], send_bytes: Callable[[bytes], Awaitable[None]]):
+                 send_json: Callable[[dict], Awaitable[None]], send_bytes: Callable[[bytes], Awaitable[None]],
+                 *, open_browser: bool = False):
         self.engines, self.settings = engines, settings
+        self.open_browser = open_browser
         self._send_json_raw, self._send_bytes_raw = send_json, send_bytes
         self.session_id = uuid.uuid4().hex[:12]
         self.cfg = SessionConfig(voice=settings.tts_voice, speed=settings.tts_speed, speculative=settings.speculative)
@@ -252,11 +257,15 @@ class SessionManager:
         await self.publish_state(force=True)
 
     async def clear_conversation(self) -> None:
+        if self.active is not None and self.active.reply is not None:
+            await self.active.cancel("conversation_cleared")
+            self.active = None
         self.history.clear()
         self.last_turn = None
         self.capture.clear()
         self.metrics.reset()
         await self.send({"type": "conversation.cleared"})
+        await self.publish_state()
 
     async def _abort_utterance(self) -> None:
         u = self.utterance
@@ -415,7 +424,7 @@ class SessionManager:
                 self.finalize_task.cancel()
             self.finalizing = None
             await self._cancel_candidate("continuation")
-        elif a is not None and not a.cancelled and self.last_turn is not None and a.turn_id == self.last_turn.turn_id and (
+        elif a is not None and a.reply is None and not a.cancelled and self.last_turn is not None and a.turn_id == self.last_turn.turn_id and (
                 a.audible_at is None or (now() - a.audible_at) * 1000 < self.settings.continuation_merge_ms):
             merge_from = self.last_turn
             if a.audible_at is not None:
@@ -572,7 +581,12 @@ class SessionManager:
         await self.send({"type": "stt.final", "turn_id": u.turn_id, "text": text, "language": language,
                          "revision": self.stability.state.revision})
         c = self.candidate
-        if c is not None and c.turn_id == u.turn_id and not c.cancelled and self.spec.validate(c.request_text, text):
+        call = find_tool(text)
+        if call is not None:
+            await self._cancel_candidate("tool_call")
+            gen = self._new_generation(u, text, speculative=False, trigger="tool", call=call)
+            tm.speculative_hit = False
+        elif c is not None and c.turn_id == u.turn_id and not c.cancelled and self.spec.validate(c.request_text, text):
             gen = c
             self.candidate = None
             self.metrics.speculative_hits += 1
@@ -612,19 +626,37 @@ class SessionManager:
         if len(self.history) > keep:
             del self.history[: len(self.history) - keep]
 
-    def _new_generation(self, u: Utterance, text: str, speculative: bool, trigger: str) -> Generation:
+    def _new_generation(self, u: Utterance, text: str, speculative: bool, trigger: str,
+                        call: ToolCall | None = None) -> Generation:
         self.gen_counter += 1
         u.revisions += 1
         g = Generation(self._ctx(), self.gen_counter, u.turn_id, u.revisions, text, self._history_for_llm(),
                        speculative, trigger)
-        self.metrics.llm_requests += 1
+        if call is not None:
+            g.reply = lambda: self._run_tool(g, call)
+        else:
+            self.metrics.llm_requests += 1
         if speculative:
             self.metrics.llm_speculative_requests += 1
             self.metrics.speculative_started += 1
         g.start()
         return g
 
+    async def _run_tool(self, gen: Generation, call: ToolCall) -> str:
+        event = {**gen.ids(), "tool": call.name, "query": call.query}
+        await self.send({**event, "type": "tool.started"})
+        try:
+            result = await run_tool(call, open_browser=self.open_browser)
+        except ToolError as exc:
+            message = str(exc)
+            await self.send({**event, "type": "tool.failed", "message": message})
+            return message
+        await self.send({**event, "type": "tool.completed", "data": result.data.model_dump(mode="json")})
+        return result.speech
+
     async def _start_candidate(self, u: Utterance, text: str, trigger: str) -> None:
+        if find_tool(text) is not None:
+            return
         if self.candidate is not None and not self.candidate.released:
             await self._cancel_candidate("superseded")
         self.spec.record_start(u.turn_id)

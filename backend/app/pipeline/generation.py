@@ -61,6 +61,7 @@ class Generation:
     history: list[ChatMessage]
     speculative: bool
     trigger: str = "final"
+    reply: Callable[[], Awaitable[str]] | None = None
     # state
     released: bool = False
     cancelled: bool = False
@@ -165,6 +166,13 @@ class Generation:
     # ---------------------------------------------------------------- tasks
     async def _reader(self, deltas: asyncio.Queue) -> None:
         try:
+            if self.reply is not None:
+                await self._released_evt.wait()
+                reply = await self.reply()
+                self.t_first_token = now()
+                await deltas.put(("d", reply))
+                await deltas.put(("end", None))
+                return
             async for d in self.ctx.llm.stream(self.history, self.request_text):
                 if self.cancelled:
                     return

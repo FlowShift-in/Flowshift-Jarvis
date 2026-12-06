@@ -66,10 +66,23 @@ If the key is missing or wrong, the local models still load and the UI says what
 Iris understands English, Hindi and Hinglish, and **speaks English only**, because Paradee v1.2 is an English
 voice. She answers Hindi questions in English.
 
+### Voice tools
+
+* **“Iris, what's the weather in Mumbai?”** opens current conditions and a five-day forecast. Say the city
+  and its country or region when the name is ambiguous. Weather data comes from [Open-Meteo](https://open-meteo.com/).
+* **“Iris, search Python tutorial on YouTube.”** opens Google results filtered to YouTube in the default
+  browser when Iris runs locally. The result panel also has a link to the search.
+* **“Iris, show me news about space.”** opens a headline popup with links to the stories. Say **“Show me
+  the latest news”** for a general roundup. Headlines come from [GDELT](https://www.gdeltproject.org/) or
+  [Google News](https://news.google.com/) when GDELT is unavailable or has no matches.
+
+These English commands run after Iris finalizes the transcript. The tools need internet access and use
+keyless providers. Open-Meteo's free API is for non-commercial use.
+
 ## Privacy
 * Microphone audio is processed in memory on your machine and never recorded to disk.
-* **Only the transcript text of what you say (and the conversation history) is sent to Google Gemini.** Raw audio
-  is never sent. The UI states this as well.
+* Conversational transcripts and their recent history are sent to Google Gemini. Tool commands send their
+  search terms to the relevant provider. Raw audio is never sent.
 * *Clear conversation* wipes history, transcripts and buffers on the server.
 * Cactus and Hugging Face telemetry are disabled.
 * The server binds to `127.0.0.1` and only accepts WebSocket connections from the origins in `ALLOWED_ORIGINS`.
@@ -107,8 +120,10 @@ barge-in every 10th turn) through the real WebSocket with real Gemini. It writes
 ```
 Flowshift Jarvis/
   backend/app/      FastAPI app: audio, vad, stt, llm, tts, speculation, pipeline, session, metrics, websocket
+    tool_calling/   Voice command matching, schemas and provider controller
   backend/tests/    unit, real-model pipeline, WebSocket, live Gemini tests, recorded fixtures
   frontend/         React + TypeScript + Vite + Tailwind + Framer Motion + Three.js, AudioWorklets in public/worklets
+    src/tool-calling/  Tool event schemas, popup controller and result views
   scripts/          install.ps1, start.ps1, test.ps1, download_models.py, benchmark.py, make_fixtures.py
   docs/             ARCHITECTURE.md, BENCHMARK.md, benchmark-results.json
   models/           downloaded models (git-ignored)
