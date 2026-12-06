@@ -9,6 +9,7 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { StatusBlock } from "./components/StatusBlock";
 import { useIris } from "./hooks/useIris";
 import { useSettings } from "./hooks/useSettings";
+import { ToolPopup } from "./tool-calling/ToolPopup";
 import { NeuralOrb } from "./visualization/NeuralOrb";
 
 export default function App() {
@@ -51,7 +52,7 @@ export default function App() {
           />
         </div>
         <p className="mt-5 max-w-md text-center text-[11px] leading-relaxed text-mute/55">
-          Speech is processed on this device. Transcribed text is sent to Google Gemini.
+          Speech is processed on this device. Conversation uses Google Gemini. Tool requests send the search terms to their providers.
         </p>
        </div>
       </main>
@@ -66,6 +67,7 @@ export default function App() {
         <DiagnosticsPanel metrics={iris.metrics} flags={iris.flags} state={iris.displayState} connection={iris.connection} system={iris.system} client={iris.clientStats} />
       )}
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} update={update} onClear={iris.clearConversation} sessionActive={iris.sessionActive} />
+      {iris.toolPanel && <ToolPopup key={iris.toolPanel.gen_id} panel={iris.toolPanel} onClose={iris.dismissTool} />}
 
       <AnimatePresence>
         {iris.notice && (

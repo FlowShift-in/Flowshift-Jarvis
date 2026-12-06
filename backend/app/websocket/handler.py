@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import time
+from urllib.parse import urlsplit
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -32,6 +33,9 @@ async def handle(ws: WebSocket, engines: Engines, settings: Settings) -> None:
     if origin is not None and origin not in settings.allowed_origins:
         await ws.close(code=4403, reason="origin not allowed")
         return
+    loopback = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"}
+    open_browser = (origin is not None and urlsplit(origin).hostname in loopback
+                    and ws.client is not None and ws.client.host in loopback)
     await ws.accept()
 
     out: asyncio.Queue = asyncio.Queue(maxsize=MAX_OUTBOUND)
@@ -104,7 +108,7 @@ async def handle(ws: WebSocket, engines: Engines, settings: Settings) -> None:
                             continue
                         _active["ws"] = ws
                     if session is None:
-                        session = SessionManager(engines, settings, send_json, send_bytes)
+                        session = SessionManager(engines, settings, send_json, send_bytes, open_browser=open_browser)
                     await session.start(m.config.model_dump(exclude_none=True))
                     if not session.active_session:
                         async with _active_lock:
